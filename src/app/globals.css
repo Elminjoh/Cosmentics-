@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-bg: var(--c-bg);
+  --color-surface: var(--c-surface);
+  --color-ink: var(--c-ink);
+  --color-muted: var(--c-muted);
+  --color-line: var(--c-line);
+  --color-accent: var(--c-accent);
+  --color-accent-ink: var(--c-accent-ink);
+  --color-deep: var(--c-deep);
+  --color-deep-ink: var(--c-deep-ink);
+  --font-display: var(--f-display), Georgia, "Times New Roman", serif;
+  --font-sans: var(--f-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root {
+  --c-bg: #faf8f4;
+  --c-surface: #ffffff;
+  --c-ink: #1d2621;
+  --c-muted: #59615c;
+  --c-line: #e7e2d8;
+  --c-accent: #8a6837;
+  --c-accent-ink: #ffffff;
+  --c-deep: #1d2621;
+  --c-deep-ink: #f4efe6;
+  --f-display: var(--font-fraunces);
+  --f-sans: var(--font-inter);
+}
+
+/* The admin panel always uses a calm neutral look, whatever theme the
+   public site is wearing, so forms stay readable. */
+.admin-theme {
+  --c-bg: #f5f4f0;
+  --c-surface: #ffffff;
+  --c-ink: #1b211e;
+  --c-muted: #5c635f;
+  --c-line: #e3e0d8;
+  --c-accent: #8a6837;
+  --c-accent-ink: #ffffff;
+  --c-deep: #1b211e;
+  --c-deep-ink: #f4efe6;
+  --f-display: var(--font-fraunces);
+  --f-sans: var(--font-inter);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--c-bg);
+  color: var(--c-ink);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--c-accent) 25%, transparent);
+}
+
+@utility eyebrow {
+  @apply text-[0.7rem] font-medium uppercase tracking-[0.2em] text-accent;
+}
+@utility display {
+  @apply font-display font-normal tracking-[-0.01em] text-ink;
+}
+@utility caption-rule {
+  @apply flex items-center gap-4 text-sm text-muted;
+  &::before {
+    content: "";
+    @apply block h-px w-8 shrink-0 bg-accent/70;
+  }
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-medium tracking-wide transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-ink text-bg hover:bg-accent hover:text-accent-ink;
+}
+@utility btn-accent {
+  @apply btn bg-accent text-accent-ink hover:opacity-90;
+}
+@utility btn-outline {
+  @apply btn border border-ink/25 text-ink hover:border-ink;
+}
+@utility link-arrow {
+  @apply inline-flex items-center gap-1.5 text-[0.7rem] font-medium uppercase tracking-[0.18em] text-accent transition-all hover:gap-2.5;
+}
+@utility field {
+  @apply block w-full border border-line bg-surface px-3.5 py-3 text-[0.95rem] text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15;
+}
+@utility label {
+  @apply mb-1.5 block text-[0.7rem] font-medium uppercase tracking-[0.16em] text-muted;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

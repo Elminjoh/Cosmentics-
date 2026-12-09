@@ -1,0 +1,21 @@
+# deps
+/node_modules
+
+# next
+/.next/
+/out/
+/build
+next-env.d.ts
+*.tsbuildinfo
+
+# env
+.env
+.env*.local
+
+# local image uploads (dev only; production uses Supabase Storage)
+/uploads
+
+# misc
+.DS_Store
+npm-debug.log*
+.vercel

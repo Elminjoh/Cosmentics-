@@ -1,0 +1,260 @@
+// Chelsey's hair business — bookings, availability, services, gallery,
+// reviews and site content, all editable from /admin.
+//
+// Times: every appointment and availability window is stored as a local
+// "wall clock" date (YYYY-MM-DD) plus minutes-from-midnight in the business
+// timezone (Europe/London by default). That keeps slot maths simple and DST
+// safe. Bookings also store UTC instants (startsAt/endsAt) for sorting and
+// calendar feeds.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum BookingStatus {
+  PENDING // requested by the customer, holds the slot until Chelsey responds
+  CONFIRMED
+  DECLINED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum BookingSource {
+  ONLINE
+  ADMIN
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  HIDDEN
+}
+
+model AdminUser {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  name           String   @default("Chelsey")
+  passwordHash   String
+  /// Bumped on password change so every existing session is signed out.
+  sessionVersion Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+/// Single row (id = 1). Everything Chelsey can change about the site.
+model SiteSettings {
+  id Int @id @default(1)
+
+  // Brand
+  businessName String @default("Hair by Chelsey")
+  tagline      String @default("Braids, cornrows & natural hair care")
+
+  // Home hero
+  heroEyebrow  String  @default("By appointment only")
+  heroTitle    String  @default("Braids done *beautifully*, by appointment.")
+  heroSubtitle String  @default("Knotless, box braids, cornrows and twists — neat parts, gentle hands, and a style that lasts.")
+  heroImage    String?
+  heroLayout   String  @default("split") // split | full
+  heroCtaLabel String  @default("Book an appointment")
+
+  // About / intro
+  aboutTitle String  @default("Hi, I'm Chelsey.")
+  aboutBody  String  @default("")
+  aboutImage String?
+
+  // Page headings (wrap words in *asterisks* to highlight them)
+  servicesTitle    String @default("Services & *prices*")
+  servicesSubtitle String @default("Prices are a guide — longer or thicker hair may cost a little more. Anything unusual, just ask.")
+  galleryTitle     String @default("A visual *journal.*")
+  gallerySubtitle  String @default("Selected work from the chair — braids, cornrows, twists and everything in between.")
+  reviewsTitle     String @default("Kind *words*")
+  reviewsSubtitle  String @default("What clients say after leaving the chair.")
+  faqTitle         String @default("Questions, *answered*")
+  policiesTitle    String @default("Booking *policies*")
+  policiesIntro    String @default("Please read these before booking — they keep things fair for everyone.")
+  bookingTitle     String @default("Book an *appointment*")
+  bookingIntro     String @default("Pick a service and a time that suits you. I'll confirm your booking personally.")
+  ctaTitle         String @default("Ready for your next *look?*")
+  ctaBody          String @default("Pick a service, choose a time, and I'll take it from there.")
+
+  // Contact
+  phone           String @default("")
+  email           String @default("")
+  instagram       String @default("")
+  tiktok          String @default("")
+  whatsapp        String @default("")
+  locationArea    String @default("")
+  /// Full address — only shared with customers once a booking is confirmed.
+  locationAddress String @default("")
+
+  // Appearance
+  palette           String   @default("ivory")
+  accentColor       String   @default("") // optional hex override
+  fontPairing       String   @default("editorial")
+  homeSectionOrder  String[] @default(["hero", "intro", "services", "gallery", "reviews", "faq", "cta"])
+  homeSectionHidden String[] @default([])
+
+  // Booking rules
+  slotIntervalMinutes   Int     @default(60)
+  minNoticeHours        Int     @default(24)
+  maxAdvanceDays        Int     @default(60)
+  bufferMinutes         Int     @default(0)
+  customerCancelHours   Int     @default(48)
+  requirePolicyAgree    Boolean @default(true)
+  bookingSuccessMessage String  @default("Thank you! Your request has been sent. I'll confirm your appointment by email shortly.")
+
+  // Notifications
+  notificationEmail      String  @default("")
+  sendCustomerEmails     Boolean @default(true)
+  sendReviewRequests     Boolean @default(true)
+  notifyOnNewReview      Boolean @default(true)
+
+  // Calendar feed (private iCal URL Chelsey subscribes to)
+  calendarToken          String  @default(uuid())
+  calendarIncludePending Boolean @default(true)
+
+  updatedAt DateTime @updatedAt
+}
+
+model ServiceCategory {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  headline    String    @default("")
+  description String    @default("")
+  image       String?
+  sortOrder   Int       @default(0)
+  isVisible   Boolean   @default(true)
+  services    Service[]
+  createdAt   DateTime  @default(now())
+}
+
+model Service {
+  id              String          @id @default(cuid())
+  categoryId      String
+  category        ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  name            String
+  description     String          @default("")
+  pricePence      Int
+  priceIsFrom     Boolean         @default(true)
+  durationMinutes Int
+  sortOrder       Int             @default(0)
+  isVisible       Boolean         @default(true)
+  /// false = shown on the price list but not bookable online (e.g. consult first)
+  isBookable      Boolean         @default(true)
+  bookings        Booking[]
+  createdAt       DateTime        @default(now())
+
+  @@index([categoryId])
+}
+
+/// A block of time Chelsey is available on a specific date. Nothing is
+/// bookable unless she has opened it here.
+model AvailabilityWindow {
+  id          String @id @default(cuid())
+  date        String // YYYY-MM-DD, business timezone
+  startMinute Int
+  endMinute   Int
+
+  @@index([date])
+}
+
+/// Her "usual week" — a template she can stamp onto any week in one click.
+model AvailabilityTemplate {
+  id          String @id @default(cuid())
+  weekday     Int // 0 = Monday … 6 = Sunday
+  startMinute Int
+  endMinute   Int
+}
+
+model Booking {
+  id          String        @id @default(cuid())
+  reference   String        @unique
+  manageToken String        @unique
+  status      BookingStatus @default(PENDING)
+  source      BookingSource @default(ONLINE)
+
+  serviceId       String?
+  service         Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  // Snapshot so price-list edits never rewrite past bookings
+  serviceName     String
+  pricePence      Int
+  priceIsFrom     Boolean  @default(false)
+  durationMinutes Int
+
+  date        String // YYYY-MM-DD, business timezone
+  startMinute Int
+  endMinute   Int
+  startsAt    DateTime
+  endsAt      DateTime
+
+  customerName  String
+  customerEmail String?
+  customerPhone String
+  notes         String  @default("")
+  adminNotes    String  @default("")
+
+  reviewRequestedAt DateTime?
+  confirmedAt       DateTime?
+  cancelledAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  reviews Review[]
+
+  @@index([date])
+  @@index([status, startsAt])
+}
+
+model GalleryImage {
+  id         String   @id @default(cuid())
+  url        String
+  width      Int
+  height     Int
+  caption    String   @default("")
+  alt        String   @default("")
+  sortOrder  Int      @default(0)
+  isVisible  Boolean  @default(true)
+  /// Shown in the gallery preview on the home page
+  isFeatured Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+model Review {
+  id          String       @id @default(cuid())
+  name        String
+  rating      Int
+  body        String
+  serviceName String       @default("")
+  status      ReviewStatus @default(PENDING)
+  isFeatured  Boolean      @default(false)
+  /// Set when the review came from a post-appointment link → "Verified client"
+  bookingId   String?
+  booking     Booking?     @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  createdAt   DateTime     @default(now())
+
+  @@index([status, createdAt])
+}
+
+model Faq {
+  id        String  @id @default(cuid())
+  question  String
+  answer    String
+  sortOrder Int     @default(0)
+  isVisible Boolean @default(true)
+}
+
+model Policy {
+  id        String  @id @default(cuid())
+  title     String
+  body      String
+  sortOrder Int     @default(0)
+  isVisible Boolean @default(true)
+}
